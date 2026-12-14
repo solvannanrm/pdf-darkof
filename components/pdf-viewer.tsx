@@ -23,6 +23,7 @@ import {
 import { effectiveThemeBg, imageDimAlpha } from "@/lib/dark-color";
 import { pdfOpenErrorText } from "@/lib/pdf-load-error";
 import { T, type Locale } from "@/lib/i18n";
+import { PDFJS_ASSET_OPTIONS } from "@/lib/pdfjs-assets";
 import { beginPdfOperation, recordPdfFailure } from "@/lib/pdf-monitoring";
 
 /** Rendered images for one page. Only pages near the reader's view keep one. */
@@ -756,7 +757,7 @@ export function PdfViewer({ file, onReset, locale = "en" }: Props) {
         markStep("read_file");
         const arrayBuffer = await readPdfFile(file);
         markStep("parse_pdf");
-        loadingTask = pdfjs.getDocument({ data: arrayBuffer });
+        loadingTask = pdfjs.getDocument({ data: arrayBuffer, ...PDFJS_ASSET_OPTIONS });
         const pdf = await loadingTask.promise;
         if (cancelled) return;
         doc.pdf = pdf;

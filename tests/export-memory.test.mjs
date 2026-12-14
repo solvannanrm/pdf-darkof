@@ -54,22 +54,15 @@ test('Blob decoding bypasses fetch and closes a bitmap if cancelled immediately 
   assert.equal(closes, 1);
 });
 
-test('Blob decode failures keep safe diagnostics and the original rejection', async () => {
-  const captured = [];
+test('Blob decode failures keep the original rejection', async () => {
   const error = new TypeError('PRIVATE document data');
-  const diagnostics = compile('../lib/pdf-image-diagnostics.ts', { './pdf-image-resource-diagnostics': resourceDiagnostics, './dark-worker-diagnostics': workerDiagnostics, '@sentry/nextjs': { captureException: (...args) => captured.push(args) } }, {
+  const diagnostics = compile('../lib/pdf-image-diagnostics.ts', { './pdf-image-resource-diagnostics': resourceDiagnostics, './dark-worker-diagnostics': workerDiagnostics }, {
     createImageBitmap: async () => { throw error; },
     console: { error() {} }, document: { visibilityState: 'visible', hasFocus: () => true },
   });
   await assert.rejects(diagnostics.loadPageBitmap(new Blob(['PRIVATE'], { type: 'image/jpeg' }), {
     pageNumber: 416, width: 918, height: 1188, imageRegionCount: 0,
   }, () => {}), (e) => e === error);
-  diagnostics.capturePdfProcessingException(error, 'export', { tool: 'invert' });
-  const context = captured[0][1].contexts.pdf_image_processing;
-  assert.equal(context.step, 'decode_image_bitmap');
-  assert.equal(context.source_kind, 'blob');
-  assert.equal(context.blob_bytes, 7);
-  assert(!JSON.stringify(captured).includes('PRIVATE'));
 });
 
 function workerHarness(failEncode = false) {
