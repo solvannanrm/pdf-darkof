@@ -1,9 +1,0 @@
-.next
-node_modules
-.git
-.env*
-.seo-cache
-.playwright-cli
-.claude
-output
-tests

@@ -1,120 +1,62 @@
-# 🌙 PDF Dark
+# PDF Dark Offline
 
-> Convert any PDF to dark mode — entirely in your browser. No upload, no signup, free.
+An installable, fully offline PWA for reading PDFs in dark mode. A fork of [PDF Dark](https://github.com/1436941541/pdf-dark) (MIT), kept to its two tools:
 
-**Live:** [pdfdark.org](https://pdfdark.org)
+- **Reader** (`/`): open a PDF on a dark background, with theme, darkness and warmth controls.
+- **Invert & download** (`/invert-pdf-colors/`): write the dark (or Dark → Light for print) colors into a new PDF.
 
-PDF Dark turns any PDF into a dark-themed downloadable file. The entire conversion runs in your browser via PDF.js and a Web Worker — your file never touches a server. A saturation-based algorithm preserves photos and charts in their original colors while darkening the rest.
+The dark-mode algorithm is upstream's: saturated pixels (photos, charts) keep their colors, while text and backgrounds are themed. It is deliberately unchanged here.
 
-## Why this exists
+## What this fork changes
 
-Reading long PDFs at night meant either staring at a bright white page or uploading sensitive documents (research papers, contracts, medical records) to "PDF dark mode" services I didn't fully trust. The "invert colors" toggles in existing tools also wreck photos and charts — turning portraits into negatives and graphs into noise.
+- **Offline-first PWA.** A service worker precaches the whole app, including the PDF.js worker, CJK CMaps, standard fonts and WASM decoders. After the first visit, nothing needs a network.
+- **Installable.** Web app manifest and icons; "Update ready" prompt instead of surprise reloads.
+- **Open from the OS.** On Chromium desktop, the installed app registers as a PDF handler (`file_handlers`), so it appears in "Open with".
+- **No tracking or monitoring.** Ads, analytics, error reporting and the Cloudflare Worker are removed. The only host the app talks to is its own.
+- **Static export for GitHub Pages.** No server-side code.
 
-So PDF Dark was built around two non-negotiable defaults:
-
-1. **Nothing leaves your browser.** Verify it yourself in DevTools → Network.
-2. **Images keep their original colors.** Only text and UI elements get themed.
-
-## Features
-
-- **100% browser-side** — file processed via File API + Web Worker + OffscreenCanvas
-- **Image preservation** — saturation classifier keeps photos and charts in original colors
-- **Real PDF output** — image-based PDF, opens dark in any reader (Kindle, iPad, Acrobat, Preview)
-- **4 dark themes** — pick your preferred contrast
-- **No signup, no tracking** — Sentry runs only on errors, with full content masking
-- **Mobile support** — works on iOS Safari and Android Chrome
-- **Free** — and intends to stay that way
-
-## How it works
-
-```
-Drop PDF
-  → PDF.js parses each page to canvas
-  → Web Worker classifies pixels by saturation
-       ├─ saturated pixels (images, charts)  → preserved
-       └─ low-saturation pixels (text, UI)   → inverted / themed
-  → pdf-lib stitches a new PDF
-  → User downloads
-```
-
-The saturation classifier runs on `OffscreenCanvas` inside a Web Worker, so the UI thread never blocks even on large PDFs.
-
-## Stack
-
-- [Next.js 16](https://nextjs.org) (App Router, Turbopack)
-- [PDF.js](https://github.com/mozilla/pdf.js) — Mozilla's open-source PDF parser
-- [pdf-lib](https://github.com/Hopding/pdf-lib) — for assembling the dark output
-- [Tailwind CSS 4](https://tailwindcss.com)
-- [Sentry](https://sentry.io) — errors only, with `maskAllText` / `maskAllInputs` / `blockAllMedia`
-- Hosted on [Vercel](https://vercel.com)
-
-## Privacy
-
-Your PDF never leaves your browser. The conversion uses only:
-
-- File API (local file read)
-- Web Worker (off-main-thread processing)
-- OffscreenCanvas (per-pixel manipulation)
-- Blob + `URL.createObjectURL()` (download trigger)
-
-Verify yourself: open DevTools → Network → drop a PDF. **No upload requests appear.**
-
-Error monitoring via Sentry runs only when something breaks. Session replays mask all text, inputs, and media — so error reports show structure but never content.
-
-See [Privacy](https://pdfdark.org/privacy) for the full policy.
-
-## Local development
+## Develop
 
 ```bash
-git clone https://github.com/1436941541/pdf-dark.git
-cd pdf-dark
 npm install
-npm run dev
+npm run dev          # service worker is disabled in dev
+npm test
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+## Build and test the PWA locally
 
-To enable Sentry locally, copy `.env.local.example` to `.env.local` and add your DSN.
+The service worker only runs in a production build. To mimic GitHub Pages' project-site path:
 
-## Project structure
-
-```
-app/
-  page.tsx                       Tool: in-browser dark mode reader
-  invert-pdf-colors/             Tool: invert colors & download the new PDF
-                                 (was /converter until Aug 2026 — merged)
-  blog/                          Guides, one dir per post (see lib/variants.ts)
-  about/, privacy/, terms/       Legal / about
-  changelog/                     Release history
-  sitemap.ts, robots.ts          SEO infrastructure
-components/
-  drop-zone.tsx                  File input + drag-and-drop
-  converter.tsx                  Reader orchestrator (drop zone + viewer)
-  downloader.tsx                 Convert & download flow; theme/image defaults
-                                 are props so tool pages can start differently
-  pdf-viewer.tsx                 Render + dark pass + in-browser reading
-lib/
-  dark-color.ts                  Color mapping + per-image classifier
-  build-dark-pdf.ts              Rebuilds the output PDF
-  themes.ts                      Theme background definitions
-  variants.ts                    Blog post registry (drives sitemap + cross-links)
-  site.ts                        Canonical URL helper
+```bash
+NEXT_PUBLIC_BASE_PATH=/pdfdark npm run build
+node scripts/serve-out.mjs 4173 /pdfdark      # http://localhost:4173/pdfdark/
 ```
 
-## Contributing
+Load it once online, then stop the server and reload: the app should still open and read PDFs. Check Application → Service Workers in DevTools.
 
-Issues and PRs welcome — especially:
+## Deploy to GitHub Pages
 
-- Edge cases that break the algorithm (weird embedded fonts, scanned PDFs)
-- New theme presets
-- Performance improvements for large PDFs (>50 MB)
+1. Settings → Pages → Source: **GitHub Actions**.
+2. On a fresh fork, open the **Actions** tab and enable workflows (GitHub disables them on forks until you do).
+3. Push to `main`. [`.github/workflows/pages.yml`](.github/workflows/pages.yml) builds with `NEXT_PUBLIC_BASE_PATH=/<repo>` and deploys `out/`.
 
-For substantial features, please open an issue first to discuss the approach.
+For a custom domain or a `<user>.github.io` repo, set `NEXT_PUBLIC_BASE_PATH` to an empty string in the workflow.
+
+## How the offline layer works
+
+- `scripts/copy-pdfjs-assets.mjs` (prebuild) copies PDF.js data files into `public/pdfjs/`; `lib/pdfjs-assets.ts` points `getDocument` at them.
+- `scripts/build-sw.mjs` (postbuild) lists every file in `out/`, hashes them, and writes `out/sw.js` from `scripts/sw-template.js`. A new build means a new cache; the old one is deleted on activation.
+- Worker scripts are served as synthetic responses because Turbopack workers read their config from the URL `#fragment`, which a plain cached response would drop.
+
+## Staying in sync with upstream
+
+```bash
+git remote add upstream https://github.com/1436941541/pdf-dark.git   # already set if cloned from it
+git fetch upstream && git merge upstream/main
+```
+
+Files this fork deleted (blog, other tools, monitoring) will show as modify/delete conflicts when upstream edits them; resolve with `git rm`. The algorithm files (`lib/dark-color.ts`, `lib/pixel-dark.ts`, `lib/dark-worker.ts`, `lib/image-regions.ts`, `lib/content-recolor.ts`, `lib/build-dark-pdf.ts`) are untouched, so improvements there merge cleanly.
 
 ## License
 
-[MIT](LICENSE)
-
-## Contact
-
-hello@pdfdark.org
+MIT, see [LICENSE](LICENSE). Original work © PDF Dark.

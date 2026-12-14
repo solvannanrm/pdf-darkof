@@ -27,6 +27,7 @@ import {
 } from "@/lib/dark-color";
 import { pdfOpenErrorText } from "@/lib/pdf-load-error";
 import { T, type Locale } from "@/lib/i18n";
+import { PDFJS_ASSET_OPTIONS } from "@/lib/pdfjs-assets";
 import { DropZone } from "./drop-zone";
 import { beginPdfOperation, trackPdfDownload } from "@/lib/pdf-monitoring";
 
@@ -253,7 +254,7 @@ export function Downloader({ locale = "en" }: { locale?: Locale }) {
         markStep("read_file");
         let srcBytes: ArrayBuffer | undefined = await readPdfFile(file);
         markStep("parse_pdf");
-        loadingTask = pdfjs.getDocument({ data: srcBytes.slice(0) });
+        loadingTask = pdfjs.getDocument({ data: srcBytes.slice(0), ...PDFJS_ASSET_OPTIONS });
         pdf = await loadingTask.promise;
         if (cancelledRef.current) return;
         setStatus({
